@@ -58,67 +58,50 @@ async function copyText(text) {
 }
 
 // ---------- country calling codes ----------
+// data in countries.js (COUNTRY_DATA), loaded before this file
 
 const Countries = (() => {
-	const URL = "https://raw.githubusercontent.com/TrianguloY/OpenInWhatsapp_Translation/master/res/raw/countries_{}.txt"
-	const KEY = "countriesCache"
+	let names = null
+	try { names = new Intl.DisplayNames(["en"], { type: "region" }) } catch (e) { /* old browser: show ISO codes */ }
+
+	const list = (typeof COUNTRY_DATA !== "undefined" ? COUNTRY_DATA : []).map(([iso, code, lead, lengths]) => ({
+		iso,
+		code,
+		name: (names && names.of(iso)) || iso,
+		lead: lead ? new RegExp("^(?:" + lead + ")") : null,  // national number start, for regions sharing a calling code
+		lengths,                                            // possible national number lengths
+	}))
+	const byCode = {}
+	list.forEach(c => (byCode[c.code] = byCode[c.code] || []).push(c))
 
 	const api = {
-		list: [],    // [{name, code, ext}] code = calling code ("1"), ext = full digit prefix used to detect ("1242")
-		maxExt: 0,
-		get loaded() { return api.list.length > 0 },
+		list,
+		loaded: list.length > 0,
 
-		parse(extText, nameText) {
-			const exts = extText.split("\n")
-			const names = nameText.split("\n")
-			if (exts.length !== names.length) throw new Error("Invalid countries data")
-			const list = []
-			exts.forEach((line, i) => {
-				if (!line.trim()) return
-				line.split(";").forEach(ext => {
-					ext = ext.trim()
-					const code = ext.split(" ")[0]
-					names[i].split(";").forEach(name => {
-						name = name.trim()
-						if (name) list.push({ name, code, ext: ext.replace(/ /g, "") })
-					})
-				})
-			})
-			return list
+		// kept for compatibility with the page code: data is bundled, so it is ready immediately
+		load(onChange) { onChange() },
+
+		// does the international number belong to this country?
+		matches(c, full) {
+			return !!c && full.startsWith(c.code) && (!c.lead || c.lead.test(full.substring(c.code.length)))
 		},
 
-		set(list) {
-			api.list = list
-			api.maxExt = Math.max(0, ...list.map(c => c.ext.length))
-		},
-
-		// loads from cache first (instant), then refreshes from the network. onChange is called each time the list changes
-		load(onChange) {
-			const cached = store.get(KEY)
-			if (cached) {
-				try { api.set(api.parse(cached.ext, cached.name)); onChange() } catch (e) { console.warn(e) }
-			}
-			return Promise.all(["ext", "name"].map(k => fetch(URL.replace("{}", k)).then(r => {
-				if (!r.ok) throw new Error(r.status)
-				return r.text()
-			})))
-				.then(([ext, name]) => {
-					if (cached && cached.ext === ext && cached.name === name) return
-					api.set(api.parse(ext, name))
-					store.set(KEY, { ext, name })
-					onChange()
-				})
-				.catch(e => console.warn("Could not load countries", e))
-		},
-
-		// longest known prefix of the given international digits
+		// most specific country for the given international digits (e.g. 1242… → Bahamas, 1212… → United States)
 		detect(full) {
-			for (let len = Math.min(api.maxExt, full.length); len > 0; len--) {
-				const part = full.substring(0, len)
-				const match = api.list.find(c => c.ext === part)
-				if (match) return match
+			for (let len = Math.min(3, full.length); len > 0; len--) {
+				const group = byCode[full.substring(0, len)]
+				if (!group) continue
+				const national = full.substring(len)
+				return group.find(c => c.lead && c.lead.test(national)) || group[0]
 			}
 			return null
+		},
+
+		// is the national part a possible length for the detected country? (null when unknown)
+		validLength(full) {
+			const c = api.detect(full)
+			if (!c || !c.lengths.length) return null
+			return c.lengths.includes(full.length - c.code.length)
 		},
 
 		// "+44 7700900123"

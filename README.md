@@ -2,8 +2,6 @@
 
 By [MG-ng](https://github.com/MG-ng). Live at https://mg-ng.github.io/OpenInWhatsapp_Web/
 
-Based on [Click to chat](https://github.com/TrianguloY/OpenInWhatsapp_Web) by TrianguloY, licensed under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/).
-
 Static site, no build step: open `index.html` (or serve the folder with any static web server).
 
 ## Pages
@@ -29,6 +27,7 @@ Note: members saved in your contacts show their name instead of a number, so the
 ## Files
 - `index.html`, `group.html` — the pages
 - `common.js` — shared helpers (storage, country codes, links)
+- `countries.js` — country calling codes, generated from [libphonenumber-js](https://gitlab.com/catamphetamine/libphonenumber-js) metadata (MIT)
 - `style.css` — shared styles (light/dark)
 
 You can improve the page either by an issue/comment or by a pull request, all help is welcomed.

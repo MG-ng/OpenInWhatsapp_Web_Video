@@ -7,7 +7,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1.0, minimum-scale=1.0">
 <meta name="description" content="Upload a screen recording of a WhatsApp group's member list and get a checklist of chat links for every number. Runs fully in your browser.">
 <meta name="theme-color" content="#90b649">
-<link rel="icon" href="favicon.ico">
+<link rel="icon" href="favicon.svg" type="image/svg+xml">
 <link rel="stylesheet" href="style.css">
 </head>
 
@@ -115,12 +115,12 @@
 <footer>
 	<p>Text recognition by <a href="https://github.com/naptha/tesseract.js" target="_blank" rel="noopener">Tesseract.js</a>, downloaded once (~5&nbsp;MB) and cached by your browser.</p>
 	<p>The list and your progress are stored only in this browser (<a href="https://developer.mozilla.org/en-US/docs/Web/API/Window/localStorage" target="_blank" rel="noopener">localStorage</a>).</p>
-	<!-- Licensed under CC BY 4.0: the attribution to the original author must be kept. -->
-	<p>Made by <a href="https://github.com/MG-ng" target="_blank" rel="noopener">MG-ng</a>. This page is not affiliated with WhatsApp Inc. The <a href="https://github.com/MG-ng/OpenInWhatsapp_Web" target="_blank" rel="noopener">source code</a> is available on GitHub.<br>Based on <a href="https://github.com/TrianguloY/OpenInWhatsapp_Web" target="_blank" rel="noopener">Click to chat</a> by TrianguloY (<a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener">CC BY 4.0</a>).</p>
+	<p>Made by <a href="https://github.com/MG-ng" target="_blank" rel="noopener">MG-ng</a>. This page is not affiliated with WhatsApp Inc. The <a href="https://github.com/MG-ng/OpenInWhatsapp_Web" target="_blank" rel="noopener">source code</a> is available on GitHub.</p>
 </footer>
 
 <div class="toast" id="toast" role="status" aria-live="polite"></div>
 
+<script src="countries.js"></script>
 <script src="common.js"></script>
 <script>
 "use strict";
@@ -158,7 +158,8 @@ function findNumbers(text, rows = "") {
 		while ((m = re.exec(line))) {
 			const n = digits(m[0])
 			if (n.length < 8 || n.length > 15) continue
-			if (Countries.loaded && !Countries.detect(n)) continue
+			// unknown code or impossible length for that country (e.g. a number cut off at the screen edge)
+			if (!Countries.detect(n) || Countries.validLength(n) === false) continue
 			const row = rowList.find(r => digits(r).includes(n)) || line
 			const tilde = row.match(/~\s*([^~|]{1,40})/)
 			found.push({ n, name: tilde ? tilde[1].trim() : "" })
