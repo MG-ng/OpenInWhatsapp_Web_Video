@@ -1,6 +1,8 @@
 # OpenInWhatsapp_Web
 
-Web app version of the Android app 'Click to chat' https://play.google.com/store/apps/details?id=com.trianguloy.openInWhatsapp
+By [MG-ng](https://github.com/MG-ng). Live at https://mg-ng.github.io/OpenInWhatsapp_Web/
+
+Based on [Click to chat](https://github.com/TrianguloY/OpenInWhatsapp_Web) by TrianguloY, licensed under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/).
 
 Static site, no build step: open `index.html` (or serve the folder with any static web server).
 
