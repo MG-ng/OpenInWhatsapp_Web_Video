@@ -1,0 +1,735 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+
+<title>Group scanner · Click to chat</title>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, minimum-scale=1.0">
+<meta name="description" content="Upload a screen recording of a WhatsApp group's member list and get a checklist of chat links for every number. Runs fully in your browser.">
+<meta name="theme-color" content="#90b649">
+<link rel="icon" href="favicon.ico">
+<link rel="stylesheet" href="style.css">
+
+<script data-goatcounter="https://trianguloy.goatcounter.com/count" async src="//gc.zgo.at/count.js"></script>
+</head>
+
+<body>
+<main class="wide">
+	<header>
+		<a class="back" href="./">‹ Single number</a>
+		<h1>
+			<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M16 11a3 3 0 1 0 0-6 3 3 0 0 0 0 6zm-8 0a3 3 0 1 0 0-6 3 3 0 0 0 0 6zm0 2c-2.3 0-7 1.2-7 3.5V19h14v-2.5C15 14.2 10.3 13 8 13zm8 0h-1c1.2.9 2 2 2 3.5V19h6v-2.5c0-2.3-4.7-3.5-7-3.5z"/></svg>
+			Group scanner
+		</h1>
+		<p class="tagline">Turn a screen recording of a group's member list into a checklist of chats.</p>
+	</header>
+
+	<!-- ===== upload ===== -->
+	<section class="card" id="uploadCard" aria-labelledby="uploadTitle">
+		<h2 class="sr-only" id="uploadTitle">Upload</h2>
+		<label class="dropzone" id="dropzone" for="fileInput">
+			<input type="file" id="fileInput" accept="video/*,image/*" multiple class="sr-only">
+			<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M17 10.5V7a1 1 0 0 0-1-1H4a1 1 0 0 0-1 1v10a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-3.5l4 4v-11l-4 4z"/></svg>
+			<strong id="dropTitle">Drop a screen recording here</strong>
+			<span class="muted">or <u>choose a file</u> · videos or screenshots</span>
+		</label>
+		<p class="muted small center">🔒 Everything is processed on your device. Nothing is uploaded.</p>
+
+		<details class="more" id="howTo">
+			<summary>How to record the member list</summary>
+			<ol class="steps">
+				<li>In WhatsApp, open the group and tap its name.</li>
+				<li>Scroll to the participants and tap <em>View all</em> (or <em>Search</em>) to get the full list.</li>
+				<li>Start a screen recording and scroll <strong>slowly</strong> from top to bottom.</li>
+				<li>Drop the video here. You can add more videos or screenshots later; numbers are merged.</li>
+			</ol>
+			<p class="muted small">Members saved in your contacts show their name instead of a number, so they will not be listed.</p>
+		</details>
+
+		<!-- progress -->
+		<div class="scan" id="scan" hidden>
+			<canvas id="preview" class="preview" width="90" height="160" aria-hidden="true"></canvas>
+			<div class="scan-body">
+				<p class="scan-title" id="scanTitle">Preparing…</p>
+				<div class="bar" role="progressbar" aria-labelledby="scanTitle" id="scanBar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"><span id="scanBarFill"></span></div>
+				<p class="muted small" id="scanDetail">&nbsp;</p>
+				<button type="button" class="btn small-btn" id="cancelScan">Stop</button>
+			</div>
+		</div>
+	</section>
+
+	<!-- ===== results ===== -->
+	<section class="card" id="resultsCard" hidden aria-labelledby="resultsTitle">
+		<div class="results-head">
+			<div>
+				<h2 class="results-title" id="resultsTitle">0 numbers</h2>
+				<p class="muted small" id="resultsSub"></p>
+			</div>
+			<div class="ring" id="ring" aria-hidden="true"><span id="ringText">0%</span></div>
+		</div>
+		<div class="bar" role="progressbar" aria-label="Checked" id="checkBar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"><span id="checkBarFill"></span></div>
+
+		<button type="button" class="btn primary" id="openNext">
+			<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M2 21 23 12 2 3v7l15 2-15 2z"/></svg>
+			<span id="openNextLabel">Open next unchecked</span>
+			<span class="kbd-hint">(N)</span>
+		</button>
+
+		<div class="toolbar">
+			<div class="seg" role="radiogroup" aria-label="Filter">
+				<button type="button" role="radio" data-filter="todo" aria-checked="false">To check <span class="count" id="countTodo">0</span></button>
+				<button type="button" role="radio" data-filter="done" aria-checked="false">Checked <span class="count" id="countDone">0</span></button>
+				<button type="button" role="radio" data-filter="all" aria-checked="true">All <span class="count" id="countAll">0</span></button>
+			</div>
+			<label class="sr-only" for="search">Search</label>
+			<input type="search" id="search" class="control search" placeholder="Search number or name">
+		</div>
+
+		<ol class="rows" id="rows"></ol>
+		<p class="muted small center" id="emptyFilter" hidden></p>
+
+		<details class="more">
+			<summary>Options &amp; export</summary>
+			<div class="options">
+				<label>Open chats in
+					<select id="openIn" class="control inline">
+						<option value="web">WhatsApp Web</option>
+						<option value="app">WhatsApp app (wa.me)</option>
+					</select>
+				</label>
+				<label class="check"><input type="checkbox" id="reuseTab"> Reuse the same browser tab for every chat</label>
+				<form class="add-row" id="addForm">
+					<label class="sr-only" for="addNumber">Add a number</label>
+					<input id="addNumber" class="control" type="tel" inputmode="tel" placeholder="Add a number missed by the scan, e.g. +44 7700 900123">
+					<button type="submit" class="btn">Add</button>
+				</form>
+				<div class="btn-row">
+					<button type="button" class="btn" id="copyAll">Copy numbers</button>
+					<button type="button" class="btn" id="exportCsv">Download CSV</button>
+					<button type="button" class="btn" id="resetChecks">Uncheck all</button>
+					<button type="button" class="btn danger" id="clearList">Clear list</button>
+				</div>
+			</div>
+		</details>
+	</section>
+</main>
+
+<footer>
+	<p>Text recognition by <a href="https://github.com/naptha/tesseract.js" target="_blank" rel="noopener">Tesseract.js</a>, downloaded once (~5&nbsp;MB) and cached by your browser.</p>
+	<p>The list and your progress are stored only in this browser (<a href="https://developer.mozilla.org/en-US/docs/Web/API/Window/localStorage" target="_blank" rel="noopener">localStorage</a>).</p>
+	<!-- This code is licensed under a creative commons license. You can't remove this part. -->
+	<p>Made by TrianguloY. This page is not affiliated with WhatsApp Inc. The <a href="https://github.com/TrianguloY/OpenInWhatsapp_Web" target="_blank" rel="noopener">source code</a> is available on GitHub.</p>
+</footer>
+
+<div class="toast" id="toast" role="status" aria-live="polite"></div>
+
+<script src="common.js"></script>
+<script>
+"use strict";
+
+// ================= storage / state =================
+
+const KEY_LIST = "groupScan"
+// item: {n: "447700900123", name: "~Anna", count: frames it was seen in, checked: bool, at: timestamp of check}
+let items = store.get(KEY_LIST, [])
+if (!Array.isArray(items)) items = []
+let filter = store.get("setting_groupFilter", "all")
+let query = ""
+let lastOpened = null
+
+const save = () => store.set(KEY_LIST, items)
+const byNumber = n => items.find(i => i.n === n)
+
+const settings = {
+	get openIn() { return store.get("setting_groupOpenIn", IS_MOBILE ? "app" : "web") },
+	set openIn(v) { store.set("setting_groupOpenIn", v) },
+	get reuseTab() { return store.get("setting_groupReuseTab", false) },
+	set reuseTab(v) { store.set("setting_groupReuseTab", v) },
+}
+
+// ================= number detection =================
+
+// finds international phone numbers ("+49 151 2345 6789") in OCR text.
+// rows (visual lines rebuilt from word positions) are used to find the WhatsApp push name ("~Anna") next to each number
+function findNumbers(text, rows = "") {
+	const found = []
+	const rowList = rows.split("\n")
+	for (const line of text.split("\n")) {
+		const re = /[+＋]\s?\d[\d \-–().]{5,22}\d/g
+		let m
+		while ((m = re.exec(line))) {
+			const n = digits(m[0])
+			if (n.length < 8 || n.length > 15) continue
+			if (Countries.loaded && !Countries.detect(n)) continue
+			const row = rowList.find(r => digits(r).includes(n)) || line
+			const tilde = row.match(/~\s*([^~|]{1,40})/)
+			found.push({ n, name: tilde ? tilde[1].trim() : "" })
+		}
+	}
+	return found
+}
+
+// adds numbers to the list; returns how many are new
+function mergeNumbers(found) {
+	let added = 0
+	const seenInFrame = new Set()
+	for (const { n, name } of found) {
+		if (seenInFrame.has(n)) continue
+		seenInFrame.add(n)
+		const existing = byNumber(n)
+		if (existing) {
+			existing.count = (existing.count || 1) + 1
+			if (!existing.name && name) existing.name = name
+		} else {
+			items.push({ n, name, count: 1, checked: false })
+			added++
+		}
+	}
+	if (found.length) save()
+	return added
+}
+
+// edit distance <= 1 (one digit misread, missing or extra)
+function closeTo(a, b) {
+	if (a === b) return false
+	if (Math.abs(a.length - b.length) > 1) return false
+	if (a.length === b.length) {
+		let diff = 0
+		for (let i = 0; i < a.length; i++) if (a[i] !== b[i] && ++diff > 1) return false
+		return true
+	}
+	const [s, l] = a.length < b.length ? [a, b] : [b, a]
+	for (let i = 0; i < l.length; i++) if (l.slice(0, i) + l.slice(i + 1) === s) return true
+	return false
+}
+
+// a number seen only once that is almost identical to a more frequent one (or a cut-off part of it) is probably an OCR misread
+function suspectOf(item) {
+	if ((item.count || 1) > 1) return null
+	return items.find(o => o !== item && (o.count || 1) > 1 && (closeTo(o.n, item.n) || (o.n.length > item.n.length && o.n.startsWith(item.n)))) || null
+}
+
+// ================= OCR =================
+
+const TESS_VERSION = "5.1.1"
+const TESS = {
+	script: `https://cdn.jsdelivr.net/npm/tesseract.js@${TESS_VERSION}/dist/tesseract.min.js`,
+	workerPath: `https://cdn.jsdelivr.net/npm/tesseract.js@${TESS_VERSION}/dist/worker.min.js`,
+	corePath: `https://cdn.jsdelivr.net/npm/tesseract.js-core@${TESS_VERSION}`,
+	langPath: "https://cdn.jsdelivr.net/npm/@tesseract.js-data/eng@1.0.0/4.0.0_best_int",
+}
+let schedulerPromise = null
+
+function loadScript(src) {
+	return new Promise((resolve, reject) => {
+		const s = document.createElement("script")
+		s.src = src
+		s.onload = resolve
+		s.onerror = () => reject(new Error("Could not load " + src))
+		document.head.appendChild(s)
+	})
+}
+
+function getScheduler() {
+	if (!schedulerPromise) schedulerPromise = (async () => {
+		setScan("Loading text recognition…", null, "First time only, about 5 MB")
+		if (!window.Tesseract) await loadScript(TESS.script)
+		const scheduler = Tesseract.createScheduler()
+		const count = Math.max(1, Math.min(3, (navigator.hardwareConcurrency || 2) - 1))
+		const workers = await Promise.all(Array.from({ length: count }, () =>
+			Tesseract.createWorker("eng", 1, { workerPath: TESS.workerPath, corePath: TESS.corePath, langPath: TESS.langPath })))
+		for (const w of workers) {
+			await w.setParameters({ tessedit_pageseg_mode: "11" }) // sparse text: UI lists are not paragraphs
+			scheduler.addWorker(w)
+		}
+		scheduler.size = count
+		return scheduler
+	})().catch(e => { schedulerPromise = null; throw e })
+	return schedulerPromise
+}
+
+// draws a frame to an OCR-friendly canvas: grayscale, dark mode inverted, small videos upscaled
+function prepareFrame(source, w, h) {
+	const scale = Math.min(2, Math.max(1, 1100 / w))
+	const canvas = document.createElement("canvas")
+	canvas.width = Math.round(w * scale)
+	canvas.height = Math.round(h * scale)
+	const ctx = canvas.getContext("2d", { willReadFrequently: true })
+	ctx.drawImage(source, 0, 0, canvas.width, canvas.height)
+	const img = ctx.getImageData(0, 0, canvas.width, canvas.height)
+	const d = img.data
+	let sum = 0
+	for (let i = 0; i < d.length; i += 4) {
+		const g = 0.299 * d[i] + 0.587 * d[i + 1] + 0.114 * d[i + 2]
+		d[i] = d[i + 1] = d[i + 2] = g
+		sum += g
+	}
+	if (sum / (d.length / 4) < 110) for (let i = 0; i < d.length; i += 4) d[i] = d[i + 1] = d[i + 2] = 255 - d[i]
+	ctx.putImageData(img, 0, 0)
+	return canvas
+}
+
+// tiny grayscale thumbnail used to skip frames where the list did not move
+function fingerprint(source, w, h) {
+	const c = document.createElement("canvas")
+	c.width = 24; c.height = 48
+	const ctx = c.getContext("2d", { willReadFrequently: true })
+	ctx.drawImage(source, 0, 0, w, h, 0, 0, 24, 48)
+	const d = ctx.getImageData(0, 0, 24, 48).data
+	const out = new Uint8Array(24 * 48)
+	for (let i = 0; i < out.length; i++) out[i] = (d[i * 4] + d[i * 4 + 1] + d[i * 4 + 2]) / 3
+	return out
+}
+function similar(a, b) {
+	if (!a || !b) return false
+	let diff = 0
+	for (let i = 0; i < a.length; i++) diff += Math.abs(a[i] - b[i])
+	return diff / a.length < 1.5
+}
+
+function drawPreview(source, w, h) {
+	const c = $("preview")
+	const ctx = c.getContext("2d")
+	c.height = Math.round(c.width * h / w) || 160
+	ctx.drawImage(source, 0, 0, c.width, c.height)
+}
+
+// ================= scanning =================
+
+let scanning = false
+let cancelled = false
+
+function setScan(title, fraction, detail) {
+	$("scanTitle").textContent = title
+	const pct = fraction == null ? 0 : Math.round(fraction * 100)
+	$("scanBar").classList.toggle("indeterminate", fraction == null)
+	$("scanBarFill").style.width = pct + "%"
+	$("scanBar").setAttribute("aria-valuenow", pct)
+	if (detail != null) $("scanDetail").textContent = detail
+}
+
+const once = (el, ev, timeout = 8000) => new Promise((resolve, reject) => {
+	const t = setTimeout(() => { cleanup(); reject(new Error("timeout " + ev)) }, timeout)
+	const ok = () => { cleanup(); resolve() }
+	const ko = () => { cleanup(); reject(new Error("media error")) }
+	const cleanup = () => { clearTimeout(t); el.removeEventListener(ev, ok); el.removeEventListener("error", ko) }
+	el.addEventListener(ev, ok)
+	el.addEventListener("error", ko)
+})
+
+async function handleFiles(fileList) {
+	const files = [...fileList].filter(f => /^(video|image)\//.test(f.type) || /\.(mp4|mov|webm|mkv|3gp|png|jpe?g|webp)$/i.test(f.name))
+	if (!files.length) { toast("Please choose a video or image file"); return }
+	if (scanning) { toast("A scan is already running"); return }
+
+	scanning = true
+	cancelled = false
+	$("scan").hidden = false
+	$("dropzone").classList.add("busy")
+	const before = items.length
+	let failed = []
+
+	try {
+		const scheduler = await getScheduler()
+		for (let f = 0; f < files.length && !cancelled; f++) {
+			const label = files.length > 1 ? ` (file ${f + 1} of ${files.length})` : ""
+			try {
+				if (files[f].type.startsWith("image/") || /\.(png|jpe?g|webp)$/i.test(files[f].name)) await scanImage(files[f], scheduler, label)
+				else await scanVideo(files[f], scheduler, label)
+			} catch (e) {
+				console.warn(e)
+				failed.push(files[f].name)
+			}
+		}
+	} catch (e) {
+		console.error(e)
+		toast("Could not load text recognition. Check your connection and try again.")
+	}
+
+	scanning = false
+	$("scan").hidden = true
+	$("dropzone").classList.remove("busy")
+	$("fileInput").value = ""
+
+	const added = items.length - before
+	if (failed.length) {
+		toast(`Could not read ${failed.join(", ")}. Try an MP4 video or screenshots.`)
+	} else if (cancelled) {
+		toast(`Stopped. ${added} new number${added === 1 ? "" : "s"} found.`)
+	} else if (!added && !items.length) {
+		toast("No phone numbers found. Make sure the member list is visible in the video.")
+	} else {
+		toast(added ? `Done! ${added} new number${added === 1 ? "" : "s"} found.` : "Done. No new numbers found.")
+	}
+	render()
+	if (added) $("resultsCard").scrollIntoView({ behavior: "smooth", block: "start" })
+}
+
+async function ocr(scheduler, canvas) {
+	const { data } = await scheduler.addJob("recognize", canvas)
+	return { text: data.text || "", rows: wordsToRows(data.words) }
+}
+
+// sparse-text mode returns words out of order: rebuild the visual rows (number + "~name" on the same line)
+function wordsToRows(words) {
+	if (!words || !words.length) return ""
+	const rows = []
+	words
+		.map(w => ({ text: w.text, x: w.bbox.x0, yc: (w.bbox.y0 + w.bbox.y1) / 2, h: w.bbox.y1 - w.bbox.y0 }))
+		.sort((a, b) => a.yc - b.yc)
+		.forEach(w => {
+			const row = rows.find(r => Math.abs(r.yc - w.yc) < Math.max(r.h, w.h) * 0.5)
+			if (row) row.words.push(w)
+			else rows.push({ yc: w.yc, h: w.h, words: [w] })
+		})
+	return rows.map(r => r.words.sort((a, b) => a.x - b.x).map(w => w.text).join(" ")).join("\n")
+}
+
+async function scanImage(file, scheduler, label) {
+	const bitmap = await createImageBitmap(file)
+	setScan("Reading screenshot" + label, null, `${items.length} numbers so far`)
+	drawPreview(bitmap, bitmap.width, bitmap.height)
+	const { text, rows } = await ocr(scheduler, prepareFrame(bitmap, bitmap.width, bitmap.height))
+	mergeNumbers(findNumbers(text, rows))
+	render()
+}
+
+async function scanVideo(file, scheduler, label) {
+	const video = document.createElement("video")
+	video.muted = true
+	video.playsInline = true
+	video.preload = "auto"
+	const url = URL.createObjectURL(file)
+	try {
+		video.src = url
+		await once(video, "loadeddata", 15000)
+		const duration = isFinite(video.duration) ? video.duration : 0
+		const w = video.videoWidth, h = video.videoHeight
+		if (!w || !h) throw new Error("Unsupported video")
+
+		// about 3 frames per second; static frames are skipped so slow scrolling costs little
+		const step = 1 / 3
+		const times = []
+		for (let t = 0.05; t < duration; t += step) times.push(t)
+		if (!times.length) times.push(0)
+
+		let lastPrint = null, done = 0
+		const pending = new Set()
+		const maxPending = scheduler.size * 2
+
+		for (let i = 0; i < times.length && !cancelled; i++) {
+			video.currentTime = Math.min(times[i], Math.max(0, duration - 0.01))
+			await once(video, "seeked")
+			const print = fingerprint(video, w, h)
+			setScan(`Scanning video${label}`, i / times.length, `${items.length} numbers found · ${Math.round(times[i])}s of ${Math.round(duration)}s`)
+			if (similar(print, lastPrint)) continue
+			lastPrint = print
+			drawPreview(video, w, h)
+
+			const job = ocr(scheduler, prepareFrame(video, w, h))
+				.then(({ text, rows }) => { if (!cancelled) { mergeNumbers(findNumbers(text, rows)); render() } })
+				.catch(e => console.warn("OCR failed", e))
+				.finally(() => { pending.delete(job); done++ })
+			pending.add(job)
+			while (pending.size >= maxPending) await Promise.race(pending)
+		}
+		if (!cancelled) setScan(`Finishing${label}…`, 1, `${items.length} numbers found`)
+		await Promise.all(pending)
+	} finally {
+		URL.revokeObjectURL(url)
+	}
+}
+
+$("cancelScan").addEventListener("click", () => {
+	cancelled = true
+	setScan("Stopping…", null)
+})
+
+// file input + drag and drop (anywhere on the page)
+$("fileInput").addEventListener("change", e => handleFiles(e.target.files))
+let dragDepth = 0
+document.addEventListener("dragenter", e => { if (e.dataTransfer.types.includes("Files")) { dragDepth++; $("dropzone").classList.add("over") } })
+document.addEventListener("dragleave", () => { if (--dragDepth <= 0) { dragDepth = 0; $("dropzone").classList.remove("over") } })
+document.addEventListener("dragover", e => e.preventDefault())
+document.addEventListener("drop", e => {
+	e.preventDefault()
+	dragDepth = 0
+	$("dropzone").classList.remove("over")
+	if (e.dataTransfer.files.length) handleFiles(e.dataTransfer.files)
+})
+// paste screenshots with Ctrl+V
+document.addEventListener("paste", e => {
+	if (e.target.closest && e.target.closest("input, textarea")) return
+	const files = [...(e.clipboardData?.files || [])]
+	if (files.length) handleFiles(files)
+})
+
+// ================= opening chats =================
+
+function chatLink(n) {
+	return settings.openIn === "app" ? waAppLink(n) : waWebLink(n)
+}
+function chatTarget() {
+	return settings.reuseTab ? "whatsapp_chat" : "_blank"
+}
+
+function markChecked(item, value = true) {
+	item.checked = value
+	item.at = value ? Date.now() : undefined
+	if (value) lastOpened = item.n
+	save()
+	render()
+}
+
+function openItem(item) {
+	const w = window.open(chatLink(item.n), chatTarget())
+	if (!w) { toast("Pop-up blocked. Allow pop-ups for this page, or click the numbers directly."); return }
+	markChecked(item)
+}
+
+function nextUnchecked() {
+	// continue after the last opened one, wrapping around
+	const start = lastOpened ? items.findIndex(i => i.n === lastOpened) + 1 : 0
+	for (let k = 0; k < items.length; k++) {
+		const it = items[(start + k) % items.length]
+		if (!it.checked) return it
+	}
+	return null
+}
+
+$("openNext").addEventListener("click", () => {
+	const it = nextUnchecked()
+	if (!it) { toast("All numbers checked 🎉"); return }
+	openItem(it)
+	scrollToItem(it.n)
+})
+
+document.addEventListener("keydown", e => {
+	if (e.key.toLowerCase() !== "n" || e.ctrlKey || e.metaKey || e.altKey) return
+	if (e.target.closest && e.target.closest("input, textarea, select")) return
+	if ($("resultsCard").hidden) return
+	e.preventDefault()
+	$("openNext").click()
+})
+
+function scrollToItem(n) {
+	const row = document.querySelector(`.row[data-n="${n}"]`)
+	if (row) row.scrollIntoView({ block: "nearest", behavior: "smooth" })
+}
+
+// ================= rendering =================
+
+function matches(item) {
+	if (filter === "todo" && item.checked) return false
+	if (filter === "done" && !item.checked) return false
+	if (!query) return true
+	const q = query.toLowerCase()
+	return item.n.includes(digits(q) || "\u0000") || (item.name || "").toLowerCase().includes(q)
+}
+
+function timeAgo(ts) {
+	if (!ts) return ""
+	const s = (Date.now() - ts) / 1000
+	if (s < 60) return "just now"
+	if (s < 3600) return Math.floor(s / 60) + " min ago"
+	if (s < 86400) return Math.floor(s / 3600) + " h ago"
+	return new Date(ts).toLocaleDateString()
+}
+
+let renderQueued = false
+function render() {
+	// batch renders triggered by many OCR results
+	if (renderQueued) return
+	renderQueued = true
+	requestAnimationFrame(() => { renderQueued = false; renderNow() })
+}
+
+function renderNow() {
+	const total = items.length
+	const done = items.filter(i => i.checked).length
+	$("resultsCard").hidden = total === 0
+	$("uploadCard").classList.toggle("compact", total > 0)
+	$("dropTitle").textContent = total ? "Add another recording or screenshots" : "Drop a screen recording here"
+	if (total && !scanning && !howToTouched) $("howTo").open = false
+	if (!total) return
+
+	const pct = Math.round(done / total * 100)
+	$("resultsTitle").textContent = `${total} number${total === 1 ? "" : "s"}`
+	$("resultsSub").textContent = done === total ? "All checked — nice work!" : `${done} checked · ${total - done} to go`
+	$("checkBarFill").style.width = pct + "%"
+	$("checkBar").setAttribute("aria-valuenow", pct)
+	$("ring").style.setProperty("--p", pct)
+	$("ringText").textContent = pct + "%"
+	$("countTodo").textContent = total - done
+	$("countDone").textContent = done
+	$("countAll").textContent = total
+	$("openNext").disabled = done === total
+	$("openNextLabel").textContent = done === total ? "All checked" : done ? "Open next unchecked" : "Start checking"
+
+	const ol = $("rows")
+	const frag = document.createDocumentFragment()
+	let shown = 0
+	items.forEach((item, index) => {
+		if (!matches(item)) return
+		shown++
+		const suspect = suspectOf(item)
+		const li = document.createElement("li")
+		li.className = "row" + (item.checked ? " checked" : "") + (item.n === lastOpened ? " current" : "") + (suspect ? " suspect" : "")
+		li.dataset.n = item.n
+
+		const box = document.createElement("input")
+		box.type = "checkbox"
+		box.checked = !!item.checked
+		box.setAttribute("aria-label", (item.checked ? "Mark as not checked: " : "Mark as checked: ") + Countries.format(item.n))
+		box.addEventListener("change", () => markChecked(item, box.checked))
+
+		const num = document.createElement("span")
+		num.className = "idx"
+		num.textContent = index + 1
+
+		const main = document.createElement("div")
+		main.className = "row-main"
+		const a = document.createElement("a")
+		a.href = chatLink(item.n)
+		a.target = chatTarget()
+		if (!settings.reuseTab) a.rel = "noopener"
+		a.className = "num"
+		a.textContent = Countries.format(item.n)
+		// mark on any kind of click (left, middle, ctrl+click)
+		const mark = () => setTimeout(() => markChecked(item), 0)
+		a.addEventListener("click", mark)
+		a.addEventListener("auxclick", e => { if (e.button === 1) mark() })
+		main.appendChild(a)
+
+		const meta = []
+		if (item.name) meta.push(escapeHtml("~" + item.name.replace(/^~\s*/, "")))
+		if (item.checked && item.at) meta.push("checked " + timeAgo(item.at))
+		if (suspect) meta.push(`<span class="badge" title="Seen only once and almost identical to ${escapeHtml(Countries.format(suspect.n))}. Probably a misread; remove it if so.">maybe misread of ${escapeHtml(Countries.format(suspect.n))}</span>`)
+		if (meta.length) {
+			const small = document.createElement("span")
+			small.className = "meta"
+			small.innerHTML = meta.join(" · ")
+			main.appendChild(small)
+		}
+
+		const del = document.createElement("button")
+		del.type = "button"
+		del.className = "icon-btn"
+		del.setAttribute("aria-label", "Remove " + Countries.format(item.n))
+		del.title = "Remove from list"
+		del.innerHTML = '<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M19 6.4 17.6 5 12 10.6 6.4 5 5 6.4 10.6 12 5 17.6 6.4 19 12 13.4 17.6 19 19 17.6 13.4 12z"/></svg>'
+		del.addEventListener("click", () => removeItem(item))
+
+		li.append(box, num, main, del)
+		frag.appendChild(li)
+	})
+	ol.replaceChildren(frag)
+
+	const empty = $("emptyFilter")
+	empty.hidden = shown > 0
+	empty.textContent = query ? "No numbers match your search." : filter === "todo" ? "Nothing left to check 🎉" : "No checked numbers yet."
+}
+
+function removeItem(item) {
+	const index = items.indexOf(item)
+	if (index < 0) return
+	items.splice(index, 1)
+	save()
+	render()
+	undoToast(`Removed ${Countries.format(item.n)}`, () => { items.splice(index, 0, item); save(); render() })
+}
+
+function undoToast(text, undo) {
+	const el = $("toast")
+	toast(text)
+	const btn = document.createElement("button")
+	btn.type = "button"
+	btn.className = "toast-action"
+	btn.textContent = "Undo"
+	btn.addEventListener("click", () => { undo(); el.classList.remove("show") })
+	el.append(" ", btn)
+	el.classList.add("actionable")
+	setTimeout(() => el.classList.remove("actionable"), 2600)
+}
+
+// filter + search
+document.querySelectorAll(".seg button").forEach(b => b.setAttribute("aria-checked", String(b.dataset.filter === filter)))
+document.querySelectorAll(".seg button").forEach(b => b.addEventListener("click", () => {
+	filter = b.dataset.filter
+	store.set("setting_groupFilter", filter)
+	document.querySelectorAll(".seg button").forEach(o => o.setAttribute("aria-checked", String(o === b)))
+	render()
+}))
+$("search").addEventListener("input", e => { query = e.target.value.trim(); render() })
+
+// options
+$("openIn").value = settings.openIn
+$("openIn").addEventListener("change", e => { settings.openIn = e.target.value; render() })
+$("reuseTab").checked = settings.reuseTab
+$("reuseTab").addEventListener("change", e => { settings.reuseTab = e.target.checked; render() })
+
+$("addForm").addEventListener("submit", e => {
+	e.preventDefault()
+	const raw = $("addNumber").value
+	let n = digits(raw)
+	if (/^\s*00/.test(raw)) n = n.replace(/^00/, "")
+	if (n.length < 8 || n.length > 15) { toast("Enter the full number with country code, e.g. +44 7700 900123"); return }
+	if (byNumber(n)) { toast("That number is already in the list"); scrollToItem(n); return }
+	items.push({ n, name: "", count: 2, checked: false })
+	save()
+	$("addNumber").value = ""
+	render()
+	toast("Added " + Countries.format(n))
+})
+
+$("copyAll").addEventListener("click", async () => {
+	const text = items.map(i => "+" + i.n).join("\n")
+	toast(await copyText(text) ? `Copied ${items.length} numbers` : "Could not copy")
+})
+
+$("exportCsv").addEventListener("click", () => {
+	const esc = v => `"${String(v ?? "").replace(/"/g, '""')}"`
+	const rows = [["number", "name", "checked", "checked_at", "link"]].concat(items.map(i =>
+		["+" + i.n, i.name || "", i.checked ? "yes" : "no", i.at ? new Date(i.at).toISOString() : "", waAppLink(i.n)]))
+	const blob = new Blob([rows.map(r => r.map(esc).join(",")).join("\n")], { type: "text/csv" })
+	const a = document.createElement("a")
+	a.href = URL.createObjectURL(blob)
+	a.download = "group-numbers.csv"
+	a.click()
+	setTimeout(() => URL.revokeObjectURL(a.href), 1000)
+})
+
+$("resetChecks").addEventListener("click", () => {
+	if (!confirm("Mark every number as not checked?")) return
+	items.forEach(i => { i.checked = false; delete i.at })
+	lastOpened = null
+	save()
+	render()
+})
+
+$("clearList").addEventListener("click", () => {
+	if (!confirm(`Remove all ${items.length} numbers and their progress?`)) return
+	items = []
+	lastOpened = null
+	save()
+	render()
+	toast("List cleared")
+})
+
+// re-render when coming back from WhatsApp so "checked x min ago" stays fresh, and sync other tabs
+document.addEventListener("visibilitychange", () => { if (!document.hidden) render() })
+window.addEventListener("storage", e => {
+	if (e.key === KEY_LIST) { items = store.get(KEY_LIST, []); render() }
+})
+
+// ================= init =================
+
+let howToTouched = false
+$("howTo").open = items.length === 0
+$("howTo").querySelector("summary").addEventListener("click", () => howToTouched = true)
+Countries.load(render)
+render()
+</script>
+
+</body>
+</html>
