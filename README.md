@@ -1,6 +1,6 @@
-# OpenInWhatsapp_Web
+# OpenInWhatsapp_Web_Video
 
-By [MG-ng](https://github.com/MG-ng). Live at https://mg-ng.github.io/OpenInWhatsapp_Web/
+By [MG-ng](https://github.com/MG-ng). Live at https://mg-ng.github.io/OpenInWhatsapp_Web_Video/
 
 Static site, no build step: open `index.html` (or serve the folder with any static web server).
 
